@@ -17,7 +17,7 @@ public sealed class CS2PlayBots : BasePlugin, IPluginConfig<PluginConfig>
     private static readonly PluginCapability<IBotHiderApi> BotHider = new("bothider:api");
 
     public override string ModuleName => "CS2PlayBots";
-    public override string ModuleVersion => "1.0.0";
+    public override string ModuleVersion => "1.1.0";
     public override string ModuleAuthor => "PlayCup";
     public override string ModuleDescription => "Disguises a few existing bots and counts them on the PlayCup server list";
 
@@ -25,9 +25,10 @@ public sealed class CS2PlayBots : BasePlugin, IPluginConfig<PluginConfig>
 
     private readonly Reporter _reporter = new();
     private bool _showing;
-    private int _kickTicks;
     private bool _hooksWarned;
     private bool _endpointWarned;
+    private string? _reportUrl;
+    private string _reportServerId = "";
     private int _lastPosted = -1;
     private DateTime _lastPostUtc = DateTime.MinValue;
     private int _managed;
@@ -57,7 +58,7 @@ public sealed class CS2PlayBots : BasePlugin, IPluginConfig<PluginConfig>
         info.ReplyToCommand(
             $"[CS2PlayBots] enabled={Config.Enabled} showing={_showing} humans={CountHumans()} " +
             $"disguised={_managed} posted={(_lastPosted < 0 ? "never" : _lastPosted.ToString())} " +
-            $"kickAbove={Config.KickAbove} restoreAt={Config.RestoreAt}");
+            $"keepUntil={Config.KeepUntil}");
     }
 
     private void Tick()
@@ -89,32 +90,50 @@ public sealed class CS2PlayBots : BasePlugin, IPluginConfig<PluginConfig>
         }
 
         _hooksWarned = false;
-        var decision = PresencePlan.Decide(CountHumans(), _showing, Config.KickAbove, Config.RestoreAt);
-        if (decision.ShowAsPlayers && !_showing)
-            BeginShow(api);
-        else if (!decision.ShowAsPlayers && _showing)
-            BeginHide(api);
-
-        if (_kickTicks > 0)
+        var names = Config.Profiles.Select(profile => profile.Name).ToHashSet(StringComparer.Ordinal);
+        var managedSlots = api.GetManagedSlots().ToHashSet();
+        var humans = CountHumans(names, managedSlots);
+        var desired = RosterPlan.Desired(humans, Config.Count, Config.KeepUntil);
+        if (desired > 0)
         {
-            if (!Disguise.KickOne(Config.Profiles))
-                _kickTicks = 0;
-            else
-                _kickTicks--;
+            if (!_showing)
+                BeginShow(api);
+        }
+        else if (_showing)
+        {
+            BeginHide(api);
         }
 
-        _managed = _showing ? Disguise.CountOurs(api, Config.Profiles) : 0;
-        if (_showing)
-            Disguise.ApplyAvatars(api, Config.Profiles);
+        _managed = Disguise.CountOurs(api, Config.Profiles);
+        if (desired > 0 && _managed >= desired)
+            api.SetNameSource(false);
+        else if (_managed < desired)
+        {
+            api.SetIdentityMode(BotIdentityMode.Player);
+            api.SetNameSource(true);
+        }
 
-        Report(_showing ? Math.Min(_managed, Config.Count) : 0);
+        if (desired > 0 && _managed > desired)
+            Disguise.ReleaseOne(api, Config.Profiles);
+        else if (desired > 0 && _managed < desired)
+            Disguise.AssignMissing(api, Config.Profiles, desired, _managed);
+
+        _managed = Disguise.CountOurs(api, Config.Profiles);
+        if (_showing || desired > 0)
+        {
+            Disguise.ApplyAvatars(api, Config.Profiles);
+            Disguise.ApplyFlair(api, Config.Profiles);
+            TakeoverGuard.Block(names);
+            PlayStyle.Push(names);
+        }
+
+        Report(_showing || desired > 0 ? Math.Min(_managed, Config.Count) : 0);
     }
 
     private void BeginShow(IBotHiderApi api)
     {
         Disguise.Show(api);
         _showing = true;
-        _kickTicks = 0;
         Logger.LogInformation("[CS2PlayBots] Showing {Count} disguised bots.", Config.Count);
     }
 
@@ -123,8 +142,7 @@ public sealed class CS2PlayBots : BasePlugin, IPluginConfig<PluginConfig>
         if (api is not null)
             Disguise.Hide(api);
         _showing = false;
-        _kickTicks = 8;
-        Logger.LogInformation("[CS2PlayBots] Hiding disguised bots.");
+        Logger.LogInformation("[CS2PlayBots] Hiding disguised bots, one at a time.");
     }
 
     private void Report(int count)
@@ -133,27 +151,61 @@ public sealed class CS2PlayBots : BasePlugin, IPluginConfig<PluginConfig>
         if (!due)
             return;
 
-        var url = PlaybotEndpoint.FromStatsUrl(Cvar("sp_api_round_address"));
-        var serverId = PlaybotEndpoint.Clean(Cvar("sp_server_id"));
-        if (url is null || serverId.Length == 0)
+        if (_reportUrl is null)
         {
-            if (!_endpointWarned)
+            if (!TryEndpoint(out var url, out var serverId))
             {
-                Logger.LogWarning("[CS2PlayBots] sp_api_round_address or sp_server_id is empty. The site count is not updated.");
-                _endpointWarned = true;
+                if (!_endpointWarned)
+                {
+                    Logger.LogWarning("[CS2PlayBots] sp_api_round_address or sp_server_id is empty. The site count is not updated.");
+                    _endpointWarned = true;
+                }
+                return;
             }
-            return;
+
+            _reportUrl = url;
+            _reportServerId = serverId;
+            _endpointWarned = false;
         }
 
-        _endpointWarned = false;
+        var urlToPost = _reportUrl;
+        var serverToPost = _reportServerId;
         _lastPostUtc = DateTime.UtcNow;
-        _reporter.Post(url, serverId, count, ok =>
+        _reporter.Post(urlToPost, serverToPost, count, ok =>
         {
             if (ok)
                 _lastPosted = count;
             else
                 _lastPostUtc = DateTime.MinValue;
         });
+    }
+
+    private static bool TryEndpoint(out string url, out string serverId)
+    {
+        url = "";
+        serverId = "";
+
+        var fromCvarUrl = PlaybotEndpoint.FromStatsUrl(Cvar("sp_api_round_address"));
+        var fromCvarId = PlaybotEndpoint.Clean(Cvar("sp_server_id"));
+        if (fromCvarUrl is not null && fromCvarId.Length > 0)
+        {
+            url = fromCvarUrl;
+            serverId = fromCvarId;
+            return true;
+        }
+
+        var path = ServerCfg.CfgPath(Server.GameDirectory);
+        if (path is null || !ServerCfg.TryRead(path, out var fileId, out var fileUrl))
+            return false;
+
+        var resolved = PlaybotEndpoint.FromStatsUrl(fileUrl);
+        var id = PlaybotEndpoint.Clean(fileId);
+        if (resolved is null || id.Length == 0)
+            return false;
+
+        url = resolved;
+        serverId = id;
+        return true;
     }
 
     private static IBotHiderApi? Resolve()
@@ -168,9 +220,21 @@ public sealed class CS2PlayBots : BasePlugin, IPluginConfig<PluginConfig>
         }
     }
 
-    private static int CountHumans() => Utilities.GetPlayers().Count(player =>
-        player is { IsValid: true, IsBot: false, IsHLTV: false } &&
-        player.Connected is PlayerConnectedState.Connected or PlayerConnectedState.Connecting);
+    private int CountHumans()
+    {
+        var names = Config.Profiles.Select(profile => profile.Name).ToHashSet(StringComparer.Ordinal);
+        var api = Resolve();
+        var slots = api is null ? [] : api.GetManagedSlots().ToHashSet();
+        return CountHumans(names, slots);
+    }
+
+    private static int CountHumans(HashSet<string> disguisedNames, HashSet<int> managedSlots) =>
+        Utilities.GetPlayers().Count(player =>
+            player is { IsValid: true, IsBot: false, IsHLTV: false } &&
+            player.Connected == PlayerConnectedState.Connected &&
+            !string.IsNullOrWhiteSpace(player.PlayerName) &&
+            !disguisedNames.Contains(player.PlayerName) &&
+            !managedSlots.Contains(player.Slot));
 
     private static string Cvar(string name)
     {

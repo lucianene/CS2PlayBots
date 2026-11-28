@@ -1,6 +1,4 @@
 using BotHiderApi;
-using CounterStrikeSharp.API;
-using CounterStrikeSharp.API.Core;
 
 namespace CS2PlayBots;
 
@@ -18,11 +16,7 @@ public static class Disguise
         api.SetIdentityMode(BotIdentityMode.Player);
     }
 
-    /// <summary>
-    /// Bot identity first, then stop handing the profiles to newly spawned bots.
-    /// Fill mode replaces a kick immediately; without the name-source change the
-    /// replacement would pick up the same profile.
-    /// </summary>
+    /// <summary>Show the BOT tag again and stop handing profiles to newly spawned bots.</summary>
     public static void Hide(IBotHiderApi api)
     {
         api.SetIdentityMode(BotIdentityMode.Bot);
@@ -54,22 +48,104 @@ public static class Disguise
         }
     }
 
-    /// <summary>Kick one disguised bot. Returns false when none of the profile names are connected.</summary>
-    public static bool KickOne(IReadOnlyList<PlaybotProfile> profiles)
+    public static void ApplyFlair(IBotHiderApi api, IReadOnlyList<PlaybotProfile> profiles)
+    {
+        var byName = profiles.ToDictionary(profile => profile.Name, StringComparer.Ordinal);
+        foreach (var slot in api.GetManagedSlots())
+        {
+            if (!byName.TryGetValue(api.GetPersonaName(slot), out var profile))
+                continue;
+            if (profile.Flair == 0 || api.GetScoreboardFlair(slot) == profile.Flair)
+                continue;
+            api.SetScoreboardFlair(slot, profile.Flair);
+        }
+    }
+
+    /// <summary>
+    /// Paint profiles onto bots that are already connected.
+    /// bot_kick is not used: on this server it leaves stuck joins and can latch bot_quota at 0.
+    /// </summary>
+    public static void AssignMissing(IBotHiderApi api, IReadOnlyList<PlaybotProfile> profiles, int desired, int current)
+    {
+        if (current >= desired)
+            return;
+
+        var names = Names(profiles);
+        RememberEngineNames(api, names);
+        var used = new HashSet<string>(StringComparer.Ordinal);
+        var free = new List<int>();
+        foreach (var slot in api.GetManagedSlots())
+        {
+            var persona = api.GetPersonaName(slot);
+            if (names.Contains(persona))
+                used.Add(persona);
+            else
+                free.Add(slot);
+        }
+
+        var unused = profiles.Where(profile => !used.Contains(profile.Name)).ToList();
+        var count = Math.Min(desired - current, Math.Min(unused.Count, free.Count));
+        for (var i = 0; i < count; i++)
+            Apply(api, free[i], unused[i]);
+    }
+
+    /// <summary>Drop one disguised bot back to a normal bot. One call, so extras leave one at a time.</summary>
+    public static bool ReleaseOne(IBotHiderApi api, IReadOnlyList<PlaybotProfile> profiles)
     {
         var names = Names(profiles);
-        foreach (var player in Utilities.GetPlayers())
+        RememberEngineNames(api, names);
+        foreach (var slot in api.GetManagedSlots())
         {
-            if (player is not { IsValid: true, IsBot: true })
+            if (!names.Contains(api.GetPersonaName(slot)))
                 continue;
-            if (!names.Contains(player.PlayerName))
-                continue;
-            Server.ExecuteCommand($"bot_kick \"{player.PlayerName}\"");
+
+            api.SetScoreboardFlair(slot, 0);
+            api.SetBotAvatar(slot, "0");
+            api.SetBotSteamId(slot, 0);
+            api.SetPersonaName(slot, EngineName(slot, names));
             return true;
         }
+
         return false;
+    }
+
+    private static void Apply(IBotHiderApi api, int slot, PlaybotProfile profile)
+    {
+        api.SetBotSteamId(slot, SteamId64Base + profile.AccountId);
+        api.SetPersonaName(slot, profile.Name);
+        if (profile.Flair != 0)
+            api.SetScoreboardFlair(slot, profile.Flair);
+        if (profile.Avatar.Length > 0)
+            api.SetBotAvatar(slot, profile.Avatar);
+    }
+
+    private static void RememberEngineNames(IBotHiderApi api, HashSet<string> names)
+    {
+        foreach (var slot in api.GetManagedSlots())
+        {
+            var persona = api.GetPersonaName(slot);
+            if (string.IsNullOrWhiteSpace(persona) || names.Contains(persona) || FallbackNames.Contains(persona))
+                continue;
+            _engineNames[slot] = persona;
+        }
+    }
+
+    private static string EngineName(int slot, HashSet<string> names)
+    {
+        if (_engineNames.TryGetValue(slot, out var saved) && !names.Contains(saved))
+            return saved;
+        return FallbackNames[Math.Abs(slot) % FallbackNames.Length];
     }
 
     private static HashSet<string> Names(IReadOnlyList<PlaybotProfile> profiles) =>
         profiles.Select(profile => profile.Name).ToHashSet(StringComparer.Ordinal);
+
+    private const ulong SteamId64Base = 76561197960265728UL;
+
+    private static readonly Dictionary<int, string> _engineNames = new();
+
+    private static readonly string[] FallbackNames =
+    [
+        "Kyle", "Eric", "Reed", "Hank", "Wayne", "Dave", "Seth", "Chad", "Brad", "Cory",
+    ];
 }
