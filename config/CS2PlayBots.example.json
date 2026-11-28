@@ -1,0 +1,12 @@
+{
+  "Enabled": true,
+  "Count": 3,
+  "KickAbove": 4,
+  "RestoreAt": 2,
+  "Profiles": [
+    { "Name": "radu", "AccountId": 4100001001, "Avatar": "radu.png" },
+    { "Name": "mara", "AccountId": 4100001002, "Avatar": "mara.png" },
+    { "Name": "teo", "AccountId": 4100001003, "Avatar": "teo.png" }
+  ],
+  "ConfigVersion": 1
+}

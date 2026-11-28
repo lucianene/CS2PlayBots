@@ -1,0 +1,8 @@
+bin/
+obj/
+out/
+dist/
+libs/
+*.user
+.vs/
+.idea/
