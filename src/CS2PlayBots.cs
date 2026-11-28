@@ -58,7 +58,7 @@ public sealed class CS2PlayBots : BasePlugin, IPluginConfig<PluginConfig>
         info.ReplyToCommand(
             $"[CS2PlayBots] enabled={Config.Enabled} showing={_showing} humans={CountHumans()} " +
             $"disguised={_managed} posted={(_lastPosted < 0 ? "never" : _lastPosted.ToString())} " +
-            $"keepUntil={Config.KeepUntil}");
+            $"keepUntil={Config.KeepUntil} bombObjective={Config.BombObjective}");
     }
 
     private void Tick()
@@ -123,8 +123,10 @@ public sealed class CS2PlayBots : BasePlugin, IPluginConfig<PluginConfig>
         {
             Disguise.ApplyAvatars(api, Config.Profiles);
             Disguise.ApplyFlair(api, Config.Profiles);
+            Disguise.ApplyCrosshairs(api, Config.Profiles);
+            Scoreboard.Apply(Config.Profiles);
             TakeoverGuard.Block(names);
-            PlayStyle.Push(names);
+            PlayStyle.Push(names, Config.BombObjective);
         }
 
         Report(_showing || desired > 0 ? Math.Min(_managed, Config.Count) : 0);

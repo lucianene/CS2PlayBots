@@ -61,6 +61,21 @@ public static class Disguise
         }
     }
 
+    public static void ApplyCrosshairs(IBotHiderApi api, IReadOnlyList<PlaybotProfile> profiles)
+    {
+        var byName = profiles.ToDictionary(profile => profile.Name, StringComparer.Ordinal);
+        foreach (var slot in api.GetManagedSlots())
+        {
+            if (!byName.TryGetValue(api.GetPersonaName(slot), out var profile))
+                continue;
+            if (profile.Crosshair.Length == 0)
+                continue;
+            if (api.GetCrosshairCode(slot) == profile.Crosshair)
+                continue;
+            api.SetCrosshairCode(slot, profile.Crosshair);
+        }
+    }
+
     /// <summary>
     /// Paint profiles onto bots that are already connected.
     /// bot_kick is not used: on this server it leaves stuck joins and can latch bot_quota at 0.
@@ -100,6 +115,7 @@ public static class Disguise
                 continue;
 
             api.SetScoreboardFlair(slot, 0);
+            api.SetCrosshairCode(slot, "0");
             api.SetBotAvatar(slot, "0");
             api.SetBotSteamId(slot, 0);
             api.SetPersonaName(slot, EngineName(slot, names));
@@ -117,6 +133,8 @@ public static class Disguise
             api.SetScoreboardFlair(slot, profile.Flair);
         if (profile.Avatar.Length > 0)
             api.SetBotAvatar(slot, profile.Avatar);
+        if (profile.Crosshair.Length > 0)
+            api.SetCrosshairCode(slot, profile.Crosshair);
     }
 
     private static void RememberEngineNames(IBotHiderApi api, HashSet<string> names)

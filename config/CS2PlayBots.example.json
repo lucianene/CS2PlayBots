@@ -2,12 +2,13 @@
   "Enabled": true,
   "Count": 5,
   "KeepUntil": 3,
+  "BombObjective": true,
   "Profiles": [
-    { "Name": "d0nq", "AccountId": 4100001001, "Avatar": "rush.png", "Flair": 874 },
-    { "Name": "Zyv0o", "AccountId": 4100001002, "Avatar": "chicken.png", "Flair": 996 },
-    { "Name": "m0nes", "AccountId": 4100001003, "Avatar": "bomb.png", "Flair": 1001 },
-    { "Name": "sh1rq", "AccountId": 4100001004, "Avatar": "mask.png", "Flair": 4354 },
-    { "Name": "fl4mz", "AccountId": 4100001005, "Avatar": "crosshair.png", "Flair": 6034 }
+    { "Name": "d0nq", "AccountId": 4100001001, "Avatar": "rush.png", "Flair": 874, "Crosshair": "CSGO-xya95-7ArHk-OaLYL-jHXSG-YuOfN", "Rank": 17640, "Wins": 210 },
+    { "Name": "Zyv0o", "AccountId": 4100001002, "Avatar": "chicken.png", "Flair": 996, "Crosshair": "CSGO-HVFY3-Bbo9X-wPYmL-Csttj-cOATA", "Rank": 14280, "Wins": 96 },
+    { "Name": "m0nes", "AccountId": 4100001003, "Avatar": "bomb.png", "Flair": 1001, "Crosshair": "CSGO-84zfF-dFGSc-FZB5J-FPLvK-5tqEM", "Rank": 11850, "Wins": 64 },
+    { "Name": "sh1rq", "AccountId": 4100001004, "Avatar": "mask.png", "Flair": 4354, "Crosshair": "CSGO-94rmx-JzXAm-2TOeK-GeMcX-2DcUN", "Rank": 9340, "Wins": 41 },
+    { "Name": "fl4mz", "AccountId": 4100001005, "Avatar": "crosshair.png", "Flair": 6034, "Crosshair": "CSGO-HU9XY-zs5dA-5dReu-KVNjT-8yEJC", "Rank": 15920, "Wins": 155 }
   ],
   "ConfigVersion": 1
 }
