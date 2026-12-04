@@ -17,7 +17,7 @@ public sealed class CS2PlayBots : BasePlugin, IPluginConfig<PluginConfig>
     private static readonly PluginCapability<IBotHiderApi> BotHider = new("bothider:api");
 
     public override string ModuleName => "CS2PlayBots";
-    public override string ModuleVersion => "1.2.1";
+    public override string ModuleVersion => "1.2.2";
     public override string ModuleAuthor => "PlayCup";
     public override string ModuleDescription => "Disguises a few existing bots and counts them on the PlayCup server list";
 

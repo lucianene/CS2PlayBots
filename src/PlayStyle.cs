@@ -7,7 +7,8 @@ namespace CS2PlayBots;
 /// <summary>
 /// The server stays on hard. These bots are marked expert.
 /// Aim error is left alone so they do not turn into aimbots.
-/// The short wake loop removes the freeze, lets a running bot shoot, and strafes them out of a corner.
+/// The short wake loop removes the freeze. A corner is a moving shot.
+/// The rest of the round they stop to fire, and a panic is cut short.
 /// </summary>
 public static class PlayStyle
 {
@@ -18,6 +19,8 @@ public static class PlayStyle
     private const float SeeDistance = 2000f;
     private const float RevengeSeconds = 2.5f;
     private const float CornerDegrees = 45f;
+    private const float PanicSeconds = 0.4f;
+    private const float PeekMemorySeconds = 1.2f;
     private static readonly Vector From = new();
     private static readonly Vector To = new();
 
@@ -56,8 +59,10 @@ public static class PlayStyle
             Stop(bot.RogueTimer, now);
             if (player.Team == CsTeam.Terrorist)
             {
+                // Hurry keeps the execute moving. Must-run is only for the bomb push,
+                // so a duel can still be a stopped shot.
                 Start(bot.HurryTimer, now);
-                Start(bot.MustRunTimer, now);
+                Stop(bot.MustRunTimer, now);
             }
             else
             {
@@ -98,23 +103,13 @@ public static class PlayStyle
             Stop(bot.WaitTimer, now);
             Stop(bot.PoliteTimer, now);
             bot.IsWaitingBehindFriend = false;
+            Calm(bot, now);
             if (bot.IsEnemyVisible)
                 bot.CurrentEnemyAcquireTimestamp = now - 0.05f;
 
-            // A running bot keeps its feet moving and fires on the way through.
-            // Counter-terrorists who are holding a site are not in this state.
-            var running = Running(bot.HurryTimer, now) || Running(bot.MustRunTimer, now);
-            if (running)
-            {
-                Start(bot.MustRunTimer, now, WakeSeconds);
+            // Doorways only. An aimed fight is allowed to stop and shoot.
+            if (!bot.IsAimingAtEnemy)
                 bot.IsStopping = false;
-                if (bot.IsEnemyVisible)
-                    bot.IsRapidFiring = true;
-            }
-            else if (!bot.IsAimingAtEnemy)
-            {
-                bot.IsStopping = false;
-            }
 
             // Hurry means the bomb plan already sent this counter-terrorist. Leave the sprint alone.
             if (bombObjective && player.Team == CsTeam.CounterTerrorist && !Running(bot.HurryTimer, now))
@@ -124,14 +119,33 @@ public static class PlayStyle
             }
 
             PreferHuman(bot, pawn, player.Team, names, now);
-            if (running && bot.IsEnemyVisible && bot.IsAimingAtEnemy)
-                bot.IsStopping = false;
 
             var strafe = CornerStrafe(bot);
-            var attack = running && bot.IsEnemyVisible && bot.IsAimingAtEnemy;
-            if (strafe != 0 || attack)
-                Nudge(pawn, strafe, attack);
+            var peek = strafe != 0 && Seen(bot, now);
+            if (peek)
+                bot.IsStopping = false;
+            if (strafe != 0)
+                Nudge(pawn, strafe, peek);
         }
+    }
+
+    /// <summary>A long panic becomes a short flinch. Blind spraying goes with it.</summary>
+    private static void Calm(CCSBot bot, float now)
+    {
+        if (!Running(bot.PanicTimer, now))
+            return;
+
+        var elapsed = now - bot.PanicTimer.Timestamp;
+        if (bot.PanicTimer.Duration - elapsed > PanicSeconds)
+            bot.PanicTimer.Duration = elapsed + PanicSeconds;
+        bot.BlindFire = false;
+    }
+
+    private static bool Seen(CCSBot bot, float now)
+    {
+        if (bot.IsEnemyVisible)
+            return true;
+        return bot.LastSawEnemyTimestamp > 0f && now - bot.LastSawEnemyTimestamp < PeekMemorySeconds;
     }
 
     /// <summary>
@@ -302,7 +316,7 @@ public static class PlayStyle
         bot.IsRogue = true;
         Start(bot.RogueTimer, now);
         Start(bot.HurryTimer, now);
-        Start(bot.MustRunTimer, now);
+        Stop(bot.MustRunTimer, now);
     }
 
     private static void Start(CountdownTimer timer, float now, float seconds = PushSeconds)
