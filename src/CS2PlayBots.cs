@@ -17,7 +17,7 @@ public sealed class CS2PlayBots : BasePlugin, IPluginConfig<PluginConfig>
     private static readonly PluginCapability<IBotHiderApi> BotHider = new("bothider:api");
 
     public override string ModuleName => "CS2PlayBots";
-    public override string ModuleVersion => "1.1.0";
+    public override string ModuleVersion => "1.2.1";
     public override string ModuleAuthor => "PlayCup";
     public override string ModuleDescription => "Disguises a few existing bots and counts them on the PlayCup server list";
 
@@ -44,6 +44,7 @@ public sealed class CS2PlayBots : BasePlugin, IPluginConfig<PluginConfig>
     public override void Load(bool hotReload)
     {
         AddTimer(1.0f, Tick, TimerFlags.REPEAT);
+        AddTimer(0.1f, WakeSpecials, TimerFlags.REPEAT);
     }
 
     public override void Unload(bool hotReload)
@@ -130,6 +131,15 @@ public sealed class CS2PlayBots : BasePlugin, IPluginConfig<PluginConfig>
         }
 
         Report(_showing || desired > 0 ? Math.Min(_managed, Config.Count) : 0);
+    }
+
+    private void WakeSpecials()
+    {
+        if (!Config.Enabled || !_showing || Config.Count == 0)
+            return;
+
+        var names = Config.Profiles.Select(profile => profile.Name).ToHashSet(StringComparer.Ordinal);
+        PlayStyle.Wake(names, Config.BombObjective);
     }
 
     private void BeginShow(IBotHiderApi api)
