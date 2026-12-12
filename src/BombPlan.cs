@@ -11,7 +11,6 @@ namespace CS2PlayBots;
 public static class BombPlan
 {
     private const float SeeDistance = 1800f;
-    private const float PickupDistance = 200f;
     private const float PushSeconds = 8f;
 
     public static void Apply(IReadOnlyCollection<string> names, float now)
@@ -64,10 +63,6 @@ public static class BombPlan
             {
                 foreach (var player in terrorists)
                     Send(player, bombAt, now);
-                var nearest = Nearest(terrorists, bombAt);
-                var origin = nearest?.PlayerPawn.Value?.AbsOrigin;
-                if (nearest != null && origin != null && DistanceSquared(origin, bombAt) <= PickupDistance * PickupDistance)
-                    nearest.GiveNamedItem("weapon_c4");
             }
 
             if (SeenBy(names, bomb, bombAt))
@@ -131,25 +126,6 @@ public static class BombPlan
         }
 
         return list;
-    }
-
-    private static CCSPlayerController? Nearest(List<CCSPlayerController> players, Vector target)
-    {
-        CCSPlayerController? best = null;
-        var bestDistance = float.MaxValue;
-        foreach (var player in players)
-        {
-            var origin = player.PlayerPawn.Value?.AbsOrigin;
-            if (origin == null)
-                continue;
-            var distance = DistanceSquared(origin, target);
-            if (distance >= bestDistance)
-                continue;
-            bestDistance = distance;
-            best = player;
-        }
-
-        return best;
     }
 
     private static CCSPlayerController? Carrier(CC4 bomb)
