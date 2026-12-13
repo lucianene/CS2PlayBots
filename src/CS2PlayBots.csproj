@@ -5,7 +5,7 @@
     <Nullable>enable</Nullable>
     <AssemblyName>CS2PlayBots</AssemblyName>
     <RootNamespace>CS2PlayBots</RootNamespace>
-    <Version>1.0.0</Version>
+    <Version>1.2.3</Version>
     <GenerateDependencyFile>false</GenerateDependencyFile>
     <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
